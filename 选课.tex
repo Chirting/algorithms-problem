@@ -1,0 +1,229 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage{xeCJK}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fontspec}
+
+\setCJKmainfont{SimSun}
+\geometry{left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm}
+
+\titleformat{\section}{\Large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{1em}{}
+
+\lstset{
+    language=C,
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{red},
+    frame=single,
+    breaklines=true,
+    tabsize=4,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+}
+
+\begin{document}
+
+\title{选课}
+\maketitle
+
+\section*{题目描述}
+在大学里每个学生，为了达到一定的学分，必须从很多课程里选择一些课程来学习。在课程里有些课程必须在某些课程之前学习，如《高等数学》总是在其它课程之前学习。现在有 $N$ 门功课，每门课有若干学分，分别记作 $s_1, s_2, \cdots, s_N$。每门课有一门或没有直接先修课（若课程 $a$ 是课程 $b$ 的先修课，即只有学完了课程 $a$，才能学习课程 $b$）。一个学生要从这些课程里选择 $M$ 门课程学习，问他能获得的最大学分是多少？
+
+题目保证课程安排无冲突（即不会出现 $a$ 是 $b$ 的先修课，同时 $b$ 也是 $a$ 的先修课这类情况）。
+
+\section*{输入描述}
+第一行有两个整数 $N, M$，用空格隔开（$1 \le N \le 300, 1 \le M \le 300$）。
+
+接下来的 $N$ 行，第 $i+1$ 行包含两个整数 $k_i$ 和 $s_i$。$k_i$ 表示第 $i$ 门课的直接先修课，$s_i$ 表示第 $i$ 门课的学分。若 $k_i = 0$ 表示没有直接先修课（$0 \le k_i \le N, 1 \le s_i \le 20$）。
+
+数据保证至少存在一个 $k_i = 0$，即至少一门课无先修课。
+
+\section*{输出描述}
+只有一行，包含一个整数，表示选 $M$ 门课程能获得的最大学分。
+
+\section*{输入样例}
+\begin{verbatim}
+7 4
+2 2
+0 1
+0 4
+2 1
+7 1
+7 6
+2 2
+\end{verbatim}
+
+\section*{输出样例}
+\begin{verbatim}
+13
+\end{verbatim}
+
+这题是的树状DP(背包)问题，我们将选的课程数目设为背包的空间，而每个课程的空间都是一，但是存在依赖关系，某些课程必须选了前置课程才能选，在遵循以上条件情况下，要使得背包所包含的价值最多。
+
+我们首先可以先引入一个点0，并视其为学习无前置课程的前置课程。靠这样，我们将零散的的森林化为了一整棵树。
+
+之后我们可以令dp[u][j]表示以u为根节点的子数在贡献了j节课的价值最大值。
+
+其考虑状态转移方程为
+\[dp[u][j]=\max_{0\leq k < j}{dp[u][j],dp[u][j-k]+dp[v][k]}\]
+
+觉得不好理解的话，我们可以举下面这个例子。
+\subsection*{1. 基础状态初始化 (Baseline)}
+
+在未遍历任何子节点前，仅有根节点 $u$ 自身被初始化，其余状态均不合法（初始化为 $0$ 或 $-\infty$）：
+
+\begin{equation}
+dp[u][j] = 
+\begin{cases} 
+s_u, & j = 1 \\
+0, & j > 1 
+\end{cases}
+\end{equation}
+
+\subsection*{2. 第一阶段：大儿子 $v_1$ 进场 (First Son Transition)}
+
+大儿子 $v_1$ 带来的子树状态为 $dp[v_1][k]$。此时 $j$ 从 $M+1$ 倒序遍历至 $1$，由于历史状态中仅 $dp[u][1]$ 非零，方程的演变如下：
+
+对于目标容量 $j$，只有当分配给 $v_1$ 的名额 $k = j - 1$ 时，才能利用到历史纯净状态 $dp[u][1] = s_u$：
+
+\begin{equation}
+dp[u][j] = \max \Big( \underbrace{dp[u][j]}_{\text{历史值 } 0} ,\; \underbrace{dp[u][1]}_{s_u} + dp[v_1][j-1] \Big)
+\end{equation}
+
+经过本轮滚动更新后，$dp[u]$ 数组状态定格为：
+
+\begin{equation}
+\begin{aligned}
+dp[u][1] &= s_u \\
+dp[u][2] &= s_u + dp[v_1][1] \\
+dp[u][3] &= s_u + dp[v_1][2] \\
+dp[u][4] &= s_u + dp[v_1][3] \\
+\end{aligned}
+\end{equation}
+
+\subsection*{3. 第二阶段：二儿子 $v_2$ 进场 (Second Son Merge)}
+
+二儿子 $v_2$ 携带其子树最优解 $dp[v_2][k]$ 进入动态规划边界。此时 $j$ 依然倒序遍历。
+
+以总容量 $j = 4$ 为例，内层决策变量 $k$（分配给 $v_2$ 的名额）从 $0$ 枚举到 $3$。状态转移方程在时间轴上的推导如下：
+
+\begin{equation}
+dp[u][4] = \max_{0 \le k \le 3} \Big( dp[u][4 - k] + dp[v_2][k] \Big)
+\end{equation}
+
+将其完全展开，即为对以下四种互相排斥的决策方案取最大值 ($\max$)：
+
+\begin{equation}
+dp[u][4] = \max 
+\begin{cases} 
+\underbrace{dp[u][4]}_{\text{大儿子遗产: } s_u + dp[v_1][3]} + \underbrace{dp[v_2][0]}_{0} & (k=0: \text{名额全留给大儿子}) \\
+\underbrace{dp[u][3]}_{\text{大儿子遗产: } s_u + dp[v_1][2]} + dp[v_2][1] & (k=1: \text{大儿子留 2 门, 二儿子分 1 门}) \\
+\underbrace{dp[u][2]}_{\text{大儿子遗产: } s_u + dp[v_1][1]} + dp[v_2][2] & (k=2: \text{大儿子留 1 门, 二儿子分 2 门}) \\
+\underbrace{dp[u][1]}_{\text{独身状态: } s_u} + dp[v_2][3] & (k=3: \text{大儿子 0 门, 二儿子暴吞 3 门})
+\end{cases}
+\end{equation}
+
+\subsection*{4. 第三阶段：三儿子 $v_3$ 进场 (Third Son Universal Merge)}
+
+当轮到三儿子 $v_3$ 进场时，它所面对的基准数组 $dp[u]$ 已经是前两轮融合后的\textbf{联合最优财产}。
+
+当外层循环再次递减至 $j = 4$，内层枚举 $k = 1$（分给三儿子 1 个名额）时，转移方程表现为：
+
+\begin{equation}
+dp[u][4] = \max \Big( dp[u][4], \; dp[u][3] + dp[v_3][1] \Big)
+\end{equation}
+
+这里的 $dp[u][3]$ 在数学上代表的正是前两轮的结晶：
+
+\begin{equation}
+dp[u][3] = \max_{0 \le m \le 2} \Big( s_u + dp[v_1][2 - m] + dp[v_2][m] \Big)
+\end{equation}
+
+将其代入总体方程，便无缝实现了多个独立子树在根节点下的多维背包最优化分配：
+
+\begin{equation}
+dp[u][4] = \max \Big( dp[u][4], \; \max_{0 \le m \le 2} \big( s_u + dp[v_1][2 - m] + dp[v_2][m] \big) + dp[v_3][1] \Big)
+\end{equation}
+
+\subsection*{5. 总结：通用树形背包状态转移方程}
+
+将上述离散的过程抽象为普适的数学语言。对于任意节点 $u$ 及其子节点集合 $V_{children}$，树形背包的通用状态转移方程为：
+
+\[
+\begin{aligned}
+& \textbf{Algorithm: Tree Knapsack Optimization} \\
+& \text{For each } v \in V_{children}: \\
+& \quad \text{For } j = M+1 \text{ down to } 1: \\
+& \quad\quad dp[u][j] = \max_{0 \le k < j} \Big( dp[u][j - k] + dp[v][k] \Big)
+\end{aligned}
+\]
+
+最后代码实现：
+\begin{lstlisting}
+void bfs(int u){
+    dp[u][1]=credit[0];
+    for(int v : edge[u] ){//
+        dfs(v);
+        for(int j=Need+1; j>0; j-- ){//这里Need因为人为添加一门必选的课程（0），必须加一
+            for(int k=1; k<j; k++){
+                dp[u][j]=max(dp[u][j],dp[u][j-k]+dp[v][k]);
+            }
+        }
+    }
+}
+\end{lstlisting}
+
+应该注意，在第二层循环里面我们只能令j递减，否则会重复计数。
+
+\subsection*{递增遍历导致重复计数的错误推导 (Forward Loop Failure)}
+
+假设在更新根节点 $u$ 的状态时，错误地将容量 $j$ 设为\textbf{递增遍历}（即 $j = 1 \rightarrow 2 \rightarrow \dots \rightarrow M+1$）。此时，二儿子 $v_2$ 进场并尝试进行状态转移。
+
+\subsubsection*{1. 下游状态的提前污染}
+当外层循环递增演进至 $j = 2$，内层决策变量选择给二儿子分配 $k = 1$ 个名额时，状态转移方程执行如下：
+\begin{equation}
+dp_{\text{新}}[u][2] = \max \Big( dp_{\text{旧}}[u][2] ,\; dp_{\text{旧}}[u][1] + dp[v_2][1] \Big)
+\end{equation}
+
+执行完毕后，状态 $dp[u][2]$ 已经脱离了纯净的“大儿子遗产”状态，其内部\textbf{已经融入了二儿子 $v_2$ 的贡献}：
+\begin{equation}
+dp_{\text{新}}[u][2] \longleftarrow \big( \text{根节点 } u \text{ 自身} \big) + \big( \text{子树 } v_2 \text{ 的 } 1 \text{ 门课} \big)
+\end{equation}
+
+\subsubsection*{2. 上游状态计算时的非法叠加}
+随着外层循环继续递增，来到目标容量 $j = 4$。此时内层决策变量枚举到 $k = 2$（即尝试分给二儿子 2 个名额），方程试图通过下游状态进行转移：
+\begin{equation}
+dp[u][4] = \max \Big( dp[u][4] ,\; \color{red}{dp_{\text{新}}[u][2]} + dp[v_2][2] \Big)
+\end{equation}
+
+将先前在 $j=2$ 时已经遭到污染的 $\color{red}{dp_{\text{新}}[u][2]}$ 代入上式，展开其物理意义：
+\begin{equation}
+\begin{aligned}
+dp[u][4] &= \color{red}{dp_{\text{新}}[u][2]} + dp[v_2][2] \\
+&= \Big[ ( \text{根节点 } u ) + \underbrace{\color{red}{dp[v_2][1]}}_{\text{第一次叠加}} \Big] + \underbrace{dp[v_2][2]}_{\text{第二次叠加}}
+\end{aligned}
+\end{equation}
+
+\subsubsection*{3. 结论与本质分析}
+显而易见，由于空间复用（滚动数组）的重叠性，递增遍历导致后算的较大容量状态（$j=4$）调用了当前轮次刚刚被更新过的较小容量状态（$j=2$）。
+
+这使得子树 $v_2$ 中的课程在同一次迭代中被\textbf{重复计数了两次}（发生了自我繁殖）。其本质的依赖拓扑序演变如下：
+\begin{equation}
+\begin{aligned}
+\text{严格 0-1 背包限制（期待状态）：} \quad & dp_{\text{旧}}[u][j-k] + dp[v][k] \longrightarrow dp_{\text{新}}[u][j] \\
+\text{错误递增遍历退化（实际发生）：} \quad & dp_{\text{新}}[u][j-k] + dp[v][k] \longrightarrow dp_{\text{新}}[u][j] \quad (\text{退化为完全背包})
+\end{aligned}
+\end{equation}
+
+因此，在取消第一维数量轴的空间优化下，必须通过约束 $j$ 的逆序（递减）遍历，来强行阻断这种上游状态对下游历史数据的“时间污染”。
+
+\end{document}

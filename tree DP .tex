@@ -1,0 +1,210 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{geometry}
+
+\geometry{margin=25mm}
+
+\begin{document}
+
+% =========================================================================
+% % This is a personal repository for self-check and review on Tree DP. 
+% % Like the algorithm itself, we recursive through the chaos and backtrack to the optimal solution. 
+% % If this work brings any clarity or inspiration, I would feel deeply blessed.
+% =========================================================================
+
+\title{\textbf{Course Selection (Tree-structured Knapsack DP)}}
+\author{\textbf{Algorithm Review Notes}}
+\date{May 19, 2026}
+\maketitle
+
+\section{Problem Description}
+In a university, every student must choose some courses to study from a wide range of options in order to achieve a certain number of credits. Among these options, some courses have strict prerequisites. For example, \textit{Advanced Mathematics} must always be completed before other advanced engineering courses.
+
+Now, there are $N$ courses available, each with a specific credit value denoted as $s_1, s_2, \dots, s_N$. Each course has at most one direct prerequisite (if course $a$ is a prerequisite for course $b$, a student must complete $a$ before they can take $b$). A student needs to choose exactly $M$ courses to study. What is the maximum total credit they can obtain?
+
+The problem guarantees that the course arrangements contain no cyclic dependencies (i.e., a situation where $a$ is a prerequisite for $b$ while $b$ is simultaneously a prerequisite for $a$ will never occur).
+
+\subsection*{Input Description}
+\begin{itemize}
+    \item The first line contains two integers $N$ and $M$, separated by a space ($1 < N < 300, 1 < M < 300$).
+    \item The following $N$ lines describe the courses. The $(i+1)$-th line contains two integers, $k_i$ and $s_i$, representing the direct prerequisite course ID and the credit value of the $i$-th course, respectively.
+    \item If $k_i = 0$, it indicates that the course has no direct prerequisite ($0 \le k_i \le N, 1 \le s_i \le 20$).
+    \item The data guarantees that there is at least one $k_i = 0$, meaning at least one course does not require any prerequisite.
+\end{itemize}
+
+\subsection*{Output Description}
+Output a single line containing an integer, which represents the maximum credits obtainable by selecting exactly $M$ courses.
+
+\subsection*{Sample Input}
+\begin{verbatim}
+7 4
+2 2
+0 1
+0 4
+2 1
+7 1
+7 6
+2 2
+\end{verbatim}
+
+\subsection*{Sample Output}
+\begin{verbatim}
+13
+\end{verbatim}
+
+\section{Algorithmic Approach \& State Representation}
+This problem is a classic **Tree-structured DP (Tree Knapsack)** problem. We can treat the number of courses to be selected as the total capacity of our knapsack, where each individual course takes up a capacity of exactly $1$. However, a strict dependency constraint exists: a course can only be selected if all of its prerequisite courses have already been selected. Under these conditions, we aim to maximize the total credit value contained in the knapsack.
+
+To simplify the structure, we can first introduce a virtual node $0$, and treat it as the "prerequisite" for all courses that originally have no prerequisite. By doing so, we successfully transform a scattered forest of course dependencies into a single, unified tree rooted at node $0$.
+
+Let $dp[u][j]$ denote the maximum total credit value obtained within the subtree rooted at node $u$, given that exactly $j$ courses are allocated to this subtree. The state transition equation can be formulated as:
+\begin{equation}
+dp[u][j] = \max_{0 \le k < j} \Big( dp[u][j-k] + dp[v][k] \Big)
+\end{equation}
+where $v$ represents a child node of $u$, and $k$ represents the capacity (number of courses) allocated to the subtree rooted at $v$.
+
+To make this mechanism easier to comprehend, let us trace the step-by-step evolution using a concrete example of a node $u$ merging its children.
+
+\subsection*{1. Baseline Initialization}
+Before traversing any child nodes, only the root node $u$ itself is initialized since a subtree must include its own root to be valid. All other states are initially invalid (set to $0$ or $-\infty$):
+\begin{equation}
+dp[u][j] = \begin{cases} 
+s_u, & j = 1 \\
+0, & j > 1 
+\end{cases}
+\end{equation}
+
+\subsection*{2. First Phase: First Son $v_1$ Transition}
+The first child $v_1$ brings its own optimal subtree states $dp[v_1][k]$. At this moment, the outer capacity $j$ iterates **backwards** from $M+1$ down to $1$. Since only $dp[u][1]$ is non-zero in our baseline history, the equation evolves uniquely:
+
+For any target capacity $j$, the transition can only leverage the clean historical state $dp[u][1] = s_u$ when the capacity allocated to the child is exactly $k = j - 1$:
+\begin{equation}
+dp[u][j] = \max \Big( \underbrace{dp[u][j]}_{\text{Historical Value } 0} ,\; \underbrace{dp[u][1]}_{s_u} + dp[v_1][j-1] \Big)
+\end{equation}
+
+After this round of rolling array updates, the state of the $dp[u]$ array becomes frozen as:
+\begin{equation}
+\begin{aligned}
+dp[u][1] &= s_u \\
+dp[u][2] &= s_u + dp[v_1][1] \\
+dp[u][3] &= s_u + dp[v_1][2] \\
+dp[u][4] &= s_u + dp[v_1][3] \\
+\end{aligned}
+\end{equation}
+
+\subsection*{3. Second Phase: Second Son $v_2$ Merge}
+The second child $v_2$ enters the dynamic programming boundary carrying its subtree optimal solutions $dp[v_2][k]$. The outer loop variable $j$ continues to iterate backwards.
+
+Taking the total capacity $j = 4$ as an example, the inner decision variable $k$ (the capacity allocated to $v_2$) ranges from $0$ to $3$. The timeline derivation of the state transition equation is expressed as:
+\begin{equation}
+dp[u][4] = \max_{0 \le k \le 3} \Big( dp[u][4-k] + dp[v_2][k] \Big)
+\end{equation}
+
+Fully expanding this equation reveals a choice among four mutually exclusive allocation schemes:
+\begin{equation}
+dp[u][4] = \max 
+\begin{cases} 
+\underbrace{dp[u][4]}_{s_u + dp[v_1][3]} + \underbrace{dp[v_2][0]}_{0} & (k=0: \text{All remaining capacity kept for the first son}) \\
+\underbrace{dp[u][3]}_{s_u + dp[v_1][2]} + dp[v_2][1] & (k=1: \text{Keep 2 courses for first son, allocate 1 to second son}) \\
+\underbrace{dp[u][2]}_{s_u + dp[v_1][1]} + dp[v_2][2] & (k=2: \text{Keep 1 course for first son, allocate 2 to second son}) \\
+\underbrace{dp[u][1]}_{s_u} + dp[v_2][3] & (k=3: \text{Keep 0 courses for first son, second son takes 3})
+\end{cases}
+\end{equation}
+
+\subsection*{4. Third Phase: Third Son $v_3$ Universal Merge}
+When it is the third son $v_3$'s turn to merge, the baseline array $dp[u]$ it encounters is already the **jointly optimized property** compiled from the previous two rounds.
+
+When the outer loop decrements to $j = 4$ and the inner loop samples $k = 1$ (allocating 1 course to the third son), the transition equation performs as follows:
+\begin{equation}
+dp[u][4] = \max \Big( dp[u][4], \; dp[u][3] + dp[v_3][1] \Big)
+\end{equation}
+Here, the state $dp[u][3]$ mathematically represents the crystalized optimal combination of the first two subtrees:
+\begin{equation}
+dp[u][3] = \max_{0 \le m \le 2} \Big( s_u + dp[v_1][2-m] + dp[v_2][m] \Big)
+\end{equation}
+
+Substituting this back into the global equation seamlessly yields the multi-dimensional knapsack optimization across multiple independent subtrees under a single root:
+\begin{equation}
+dp[u][4] = \max \Big( dp[u][4], \; \max_{0 \le m \le 2} \big( s_u + dp[v_1][2-m] + dp[v_2][m] \big) + dp[v_3][1] \Big)
+\end{equation}
+
+\section{Formal Summary \& Implementation}
+Abstracting the discrete stages above into a generalized algorithmic framework, the universal Tree Knapsack state transition for any arbitrary node $u$ and its child set $V_{children}$ is defined as follows:
+
+\begin{center}
+\begin{minipage}{0.9\textwidth}
+\begin{tabbing}
+\textbf{Algorithm: Tree Knapsack Optimization} \\
+\textbf{For each} $v \in V_{children}$:\ \= \\
+\> \textbf{For} $j = M+1$ \textbf{down to} $1$:\ \= \\
+\> \textbf{For} $k = 1$ \textbf{to} $j-1$:\ \= \\
+\>  $dp[u][j] = \max \Big( dp[u][j], \; dp[u][j - k] + dp[v][k] \Big)$
+\end{tabbing}
+\end{minipage}
+\end{center}
+
+\subsection*{Core C++ Code Implementation}
+Below is the standard C++ implementation of the tree-structured dynamic programming logic:
+\begin{verbatim}
+void dfs(int u) {
+    dp[u][1] = credit[u]; // Base case: selecting only the root node u itself
+    for (int v : edge[u]) {
+        dfs(v); // Recursively process child subtree v
+        
+        // j must be traversed in reverse order to prevent item double-counting
+        for (int j = Need + 1; j > 0; j--) { 
+            for (int k = 1; k < j; k++) {
+                dp[u][j] = max(dp[u][j], dp[u][j - k] + dp[v][k]);
+            }
+        }
+    }
+}
+\end{verbatim}
+\textit{Note: \texttt{Need} represents the original $M$ courses requested. Since we artificially added a virtual root node $0$ that must be selected, the total capacity threshold shifts to \texttt{Need + 1}.}
+
+\section{Counterexample: Forward Loop Failure Analysis}
+It is critical to emphasize that in the second-layer loop, the capacity variable $j$ **must move in a decreasing order**. If a forward loop (incremental traversal) is adopted, it will trigger catastrophic duplicate counting.
+
+Suppose that when updating the root node $u$, we incorrectly set the capacity loop to run forward (i.e., $j = 1 \rightarrow 2 \rightarrow \dots \rightarrow M+1$). Let us trace the failure when the second son $v_2$ attempts to merge.
+
+\subsubsection*{1. Premature Pollution of Downstream States}
+When the outer loop increments to $j = 2$, and the inner loop chooses to allocate $k = 1$ course to the second son $v_2$, the equation executes:
+\begin{equation}
+dp_{\text{new}}[u][2] = \max \Big( dp_{\text{old}}[u][2], \; dp_{\text{old}}[u][1] + dp[v_2][1] \Big)
+\end{equation}
+Once completed, the state $dp[u][2]$ is immediately modified and now contains the contribution of the second son $v_2$:
+\begin{equation}
+dp_{\text{new}}[u][2] \longleftarrow \big(\text{Root } u\big) + \big(\text{Subtree } v_2 \text{ with 1 course}\big)
+\end{equation}
+
+\subsubsection*{2. Illegitimate Compounding at Upstream States}
+As the outer loop continues to increment, it eventually arrives at the target capacity $j = 4$. When the inner loop samples $k = 2$ (allocating 2 courses to $v_2$), the equation evaluates:
+\begin{equation}
+dp[u][4] = \max \Big( dp[u][4], \; \color{red}{dp_{\text{new}}[u][2]} + dp[v_2][2] \Big)
+\end{equation}
+Substituting the polluted state $\color{red}{dp_{\text{new}}[u][2]}$ computed previously at $j=2$ into this equation reveals its broken physical interpretation:
+\begin{equation}
+\begin{aligned}
+dp[u][4] &= \color{red}{dp_{\text{new}}[u][2]} + dp[v_2][2] \\
+&= \Big[ (\text{Root } u) + \underbrace{\color{red}{dp[v_2][1]}}_{\text{1st Accumulation}} \Big] + \underbrace{dp[v_2][2]}_{\text{2nd Accumulation}}
+\end{aligned}
+\end{equation}
+
+\subsubsection*{3. Structural Conclusion}
+Evidently, because of the space-reusing nature of rolling arrays, an incremental traversal allows an upstream larger capacity ($j=4$) to pull from a downstream smaller capacity ($j=2$) that was *already updated in the exact same round*. 
+
+This causes courses from the subtree $v_2$ to be **counted multiple times within a single iteration** (self-pollution). The topological dependency behavior degrades as follows:
+\begin{equation}
+\begin{aligned}
+\text{Strict 0-1 Tree Constraint (Expected):} \quad & dp_{\text{old}}[u][j-k] + dp[v][k] \longrightarrow dp_{\text{new}}[u][j] \\
+\text{Forward Loop Degradation (Actual):} \quad & dp_{\text{new}}[u][j-k] + dp[v][k] \longrightarrow dp_{\text{new}}[u][j] 
+\end{aligned}
+\end{equation}
+Therefore, under a dimension-compressed rolling array, a strict reverse-order (decreasing) traversal of $j$ is mandatory to block upstream states from corrupting downstream historical data.
+
+\end{document}
